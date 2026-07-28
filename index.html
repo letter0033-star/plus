@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>신나는 수학 탐험대 - 수학 용사 아카데미</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Jua & DungGeunMo -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DungGeunMo&family=Jua&display=swap" rel="stylesheet">
+    <!-- Canvas Confetti CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        * {
+            user-select: none;
+            -webkit-user-select: none;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Jua', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 50%, #fce7f3 100%);
+            color: #1e293b;
+            touch-action: manipulation;
+            overflow-x: hidden;
+        }
+        .pixel-font {
+            font-family: 'DungGeunMo', monospace;
+        }
+        
+        /* Game Animations */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        .animate-float {
+            animation: float 2.5s ease-in-out infinite;
+        }
+
+        @keyframes attackRight {
+            0% { transform: translateX(0) scale(1); }
+            40% { transform: translateX(60px) scale(1.2) rotate(10deg); }
+            100% { transform: translateX(0) scale(1); }
+        }
+        .animate-attack {
+            animation: attackRight 0.4s ease-in-out;
+        }
+
+        @keyframes monsterHurt {
+            0%, 100% { transform: scale(1) rotate(0deg); filter: none; }
+            20% { transform: scale(0.9) rotate(-12deg); filter: brightness(1.3) drop-shadow(0 0 15px #ef4444); }
+            40% { transform: scale(1.1) rotate(12deg); filter: brightness(1.3) drop-shadow(0 0 15px #ef4444); }
+            60% { transform: scale(0.95) rotate(-5deg); }
+        }
+        .animate-hurt {
+            animation: monsterHurt 0.5s ease-in-out;
+        }
+
+        @keyframes damagePop {
+            0% { opacity: 0; transform: translateY(0) scale(0.5); }
+            50% { opacity: 1; transform: translateY(-40px) scale(1.3); }
+            100% { opacity: 0; transform: translateY(-70px) scale(1); }
+        }
+        .damage-popup {
+            animation: damagePop 0.8s ease-out forwards;
+        }
+
+        /* Pixel art button styling */
+        .arcade-btn {
+            box-shadow: 0 5px 0 0 #334155, inset 0 2px 0 0 rgba(255,255,255,0.6);
+            transition: all 0.05s ease;
+        }
+        .arcade-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 0 #334155, inset 0 2px 0 0 rgba(255,255,255,0.3);
+        }
+
+        .battle-bg {
+            background-image: linear-gradient(to bottom, #7dd3fc 0%, #bae6fd 55%, #a7f3d0 100%);
+        }
+
+        /* Health Bar Transition */
+        .hp-bar-fill {
+            transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-2 sm:p-4 text-slate-800 bg-sky-100">
+
+    <!-- MAIN GAME CONTAINER -->
+    <div id="app" class="w-full max-w-lg bg-white/95 backdrop-blur rounded-3xl border-4 border-indigo-400 shadow-2xl shadow-sky-200 overflow-hidden relative flex flex-col justify-between min-h-[680px]">
+
+        <!-- HEADER / TOP STATUS -->
+        <header class="bg-indigo-600 p-3.5 border-b-4 border-indigo-700 flex items-center justify-between text-white">
+            <div class="flex items-center gap-2">
+                <span class="text-2xl animate-bounce">⚔️</span>
+                <div>
+                    <h1 class="text-xl font-bold tracking-wider text-amber-300 leading-tight">수학 용사 아카데미</h1>
+                    <p class="text-xs text-indigo-100 font-sans font-semibold">1-2학년 사칙연산 RPG</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <!-- BGM / Sound Controls -->
+                <button onclick="toggleAudio('bgm')" id="bgmBtn" class="bg-indigo-500 hover:bg-indigo-400 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-indigo-300 flex items-center gap-1 transition text-white">
+                    <i class="fa-solid fa-music text-amber-300" id="bgmIcon"></i>
+                    <span id="bgmText" class="hidden sm:inline">BGM 끔</span>
+                </button>
+                <button onclick="toggleAudio('sfx')" id="sfxBtn" class="bg-indigo-500 hover:bg-indigo-400 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-indigo-300 flex items-center gap-1 transition text-white">
+                    <i class="fa-solid fa-volume-high text-amber-300" id="sfxIcon"></i>
+                    <span id="sfxText" class="hidden sm:inline">효과음 On</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="p-3 sm:p-5 flex-grow flex flex-col justify-center items-center relative overflow-hidden bg-gradient-to-b from-sky-50/50 to-white">
+
+            <!-- 1. HERO SELECTION & START SCREEN -->
+            <div id="startScreen" class="w-full text-center space-y-4">
+                <div class="bg-indigo-50 p-4 rounded-3xl border-2 border-indigo-200">
+                    <div class="inline-block bg-indigo-600 text-white text-xs px-3 py-1 rounded-full font-bold mb-2 uppercase tracking-widest">수학 기사단 모집</div>
+                    <h2 class="text-2xl font-bold text-slate-800 mb-1">용사님! 캐릭터를 선택하세요!</h2>
+                    <p class="text-slate-600 text-sm font-sans">마왕군이 수학 마을을 침략했어요! 4개의 스테이지를 격파하세요!</p>
+                </div>
+
+                <!-- Hero Selection Cards -->
+                <div class="grid grid-cols-3 gap-2">
+                    <div onclick="selectHero('rabbit')" id="heroCard-rabbit" class="hero-card cursor-pointer bg-white border-4 border-indigo-500 rounded-2xl p-3 text-center transition transform hover:scale-105 active:scale-95 shadow-md">
+                        <div class="text-4xl my-1 animate-float">🐰</div>
+                        <div class="font-bold text-indigo-900 text-sm">토끼 마법사</div>
+                        <div class="text-[10px] text-slate-500 font-sans mt-0.5">번개 마법</div>
+                    </div>
+                    <div onclick="selectHero('lion')" id="heroCard-lion" class="hero-card cursor-pointer bg-white border-2 border-slate-200 rounded-2xl p-3 text-center transition transform hover:scale-105 active:scale-95 shadow-sm opacity-60">
+                        <div class="text-4xl my-1 animate-float">🦁</div>
+                        <div class="font-bold text-indigo-900 text-sm">사자 검사</div>
+                        <div class="text-[10px] text-slate-500 font-sans mt-0.5">화염 베기</div>
+                    </div>
+                    <div onclick="selectHero('bear')" id="heroCard-bear" class="hero-card cursor-pointer bg-white border-2 border-slate-200 rounded-2xl p-3 text-center transition transform hover:scale-105 active:scale-95 shadow-sm opacity-60">
+                        <div class="text-4xl my-1 animate-float">🐻</div>
+                        <div class="font-bold text-indigo-900 text-sm">곰 전사</div>
+                        <div class="text-[10px] text-slate-500 font-sans mt-0.5">대지 해머</div>
+                    </div>
+                </div>
+
+                <!-- Stage Map Preview -->
+                <div class="bg-amber-50/80 p-3 rounded-2xl border border-amber-200 grid grid-cols-4 gap-1.5 text-center text-[11px]">
+                    <div class="bg-emerald-100/80 p-2 rounded-xl border border-emerald-300">
+                        <div class="text-emerald-800 font-bold">ST 1</div>
+                        <div class="text-slate-700">슬라임 🟢</div>
+                        <div class="text-[9px] text-emerald-700 font-bold mt-0.5">한 자리 수</div>
+                    </div>
+                    <div class="bg-amber-100/80 p-2 rounded-xl border border-amber-300">
+                        <div class="text-amber-800 font-bold">ST 2</div>
+                        <div class="text-slate-700">골렘 🗿</div>
+                        <div class="text-[9px] text-amber-700 font-bold mt-0.5">두 자리 기초</div>
+                    </div>
+                    <div class="bg-purple-100/80 p-2 rounded-xl border border-purple-300">
+                        <div class="text-purple-800 font-bold">ST 3</div>
+                        <div class="text-slate-700">마녀 🧙‍♀️</div>
+                        <div class="text-[9px] text-purple-700 font-bold mt-0.5">받아올림</div>
+                    </div>
+                    <div class="bg-rose-100/80 p-2 rounded-xl border border-rose-300">
+                        <div class="text-rose-800 font-bold">ST 4</div>
+                        <div class="text-slate-700">드래곤 🐲</div>
+                        <div class="text-[9px] text-rose-700 font-bold mt-0.5">세 자리&곱셈</div>
+                    </div>
+                </div>
+
+                <button onclick="startGame()" class="w-full py-4 bg-indigo-600 hover:bg-indigo-500 text-white text-2xl font-bold rounded-2xl arcade-btn border-b-4 border-indigo-800 transition flex items-center justify-center gap-3 shadow-lg">
+                    <i class="fa-solid fa-wand-magic-sparkles text-amber-300"></i> 모험 시작하기!
+                </button>
+            </div>
+
+            <!-- 2. BATTLE GAMEPLAY SCREEN -->
+            <div id="gameScreen" class="w-full hidden space-y-3">
+                
+                <!-- Stage Header / Progress -->
+                <div class="flex items-center justify-between bg-white p-2.5 rounded-2xl border-2 border-indigo-200 shadow-sm">
+                    <div class="flex items-center gap-2">
+                        <span id="stageBadge" class="bg-indigo-600 text-white font-bold px-3 py-1 rounded-xl text-xs pixel-font">
+                            STAGE 1
+                        </span>
+                        <span class="text-slate-700 text-xs font-sans font-bold">
+                            보스 체력: <span id="questionNumText" class="text-indigo-600 text-sm">1</span> / 4
+                        </span>
+                    </div>
+
+                    <!-- Combo Multiplier Counter -->
+                    <div class="flex items-center gap-1 bg-amber-100 px-2.5 py-0.5 rounded-lg border border-amber-300">
+                        <span class="text-amber-700 text-xs font-bold">콤보</span>
+                        <span id="comboCount" class="text-amber-600 font-bold text-sm pixel-font">0🔥</span>
+                    </div>
+                </div>
+
+                <!-- BATTLE ARENA (Player vs Boss) -->
+                <div id="battleArena" class="battle-bg p-4 rounded-3xl border-4 border-white relative overflow-hidden min-h-[220px] flex flex-col justify-between shadow-md">
+                    
+                    <!-- Floating Damage Popups Container -->
+                    <div id="damageContainer" class="absolute inset-0 pointer-events-none z-30 flex items-center justify-center"></div>
+
+                    <!-- Top Arena Status (Boss Health Bar) -->
+                    <div class="w-full space-y-1">
+                        <div class="flex justify-between items-center text-xs px-1">
+                            <span id="monsterName" class="font-bold text-slate-800 bg-white/80 px-2 py-0.5 rounded-lg border border-slate-300">🟢 숲속 초록 슬라임</span>
+                            <span id="monsterHpText" class="font-bold text-slate-800 pixel-font bg-white/80 px-2 py-0.5 rounded-lg border border-slate-300">HP 100%</span>
+                        </div>
+                        <div class="w-full bg-slate-200/90 h-4 rounded-full p-0.5 border border-slate-300 shadow-inner">
+                            <div id="monsterHpBar" class="bg-gradient-to-r from-rose-500 to-amber-500 h-full rounded-full hp-bar-fill w-full shadow"></div>
+                        </div>
+                    </div>
+
+                    <!-- Character Sprites Arena -->
+                    <div class="flex justify-between items-end my-2 px-4 relative z-10">
+                        <!-- Player Hero Sprite -->
+                        <div id="heroSprite" class="flex flex-col items-center transition">
+                            <div id="heroEmoji" class="text-5xl sm:text-6xl filter drop-shadow-lg animate-float">🐰</div>
+                            <div id="heroNameTag" class="text-[10px] bg-indigo-600 px-2 py-0.5 rounded text-white border border-indigo-700 mt-1 font-bold shadow">토끼 용사</div>
+                        </div>
+
+                        <!-- VS FX -->
+                        <div class="text-indigo-800 font-black italic text-xl drop-shadow">VS</div>
+
+                        <!-- Monster Boss Sprite -->
+                        <div id="monsterSprite" class="flex flex-col items-center transition">
+                            <div id="monsterEmoji" class="text-6xl sm:text-7xl filter drop-shadow-xl animate-float">🟢</div>
+                            <div id="monsterNameTag" class="text-[10px] bg-rose-600 px-2 py-0.5 rounded text-white border border-rose-700 mt-1 font-bold shadow">스테이지 보스</div>
+                        </div>
+                    </div>
+
+                    <!-- Problem Display Board (Spell Scroll) -->
+                    <div class="bg-white/95 border-2 border-amber-400 rounded-2xl p-3 text-center relative shadow-lg">
+                        
+                        <!-- Hint Toggle Button -->
+                        <button id="hintBtn" onclick="toggleHint()" class="hidden absolute -top-3 right-3 bg-amber-400 hover:bg-amber-300 text-amber-950 px-2.5 py-1 rounded-lg text-xs font-bold shadow flex items-center gap-1 border border-amber-500">
+                            <i class="fa-solid fa-lightbulb"></i> <span id="hintBtnText">수 모형 보기</span>
+                        </button>
+
+                        <div class="text-slate-500 text-xs font-sans mb-1 font-bold" id="stageTitle">공격 주문을 완성하세요!</div>
+                        
+                        <!-- Math Problem Formula -->
+                        <div class="text-3xl sm:text-4xl font-bold text-slate-800 tracking-wider flex items-center justify-center gap-2 sm:gap-3 my-0.5">
+                            <span id="num1" class="text-indigo-600">5</span>
+                            <span id="operator" class="text-amber-600 font-black">+</span>
+                            <span id="num2" class="text-indigo-600">3</span>
+                            <span class="text-slate-400">=</span>
+                            <div id="answerDisplay" class="min-w-[65px] sm:min-w-[80px] h-12 bg-indigo-50 border-2 border-indigo-500 rounded-xl flex items-center justify-center text-2xl sm:text-3xl text-indigo-900 font-bold pixel-font shadow-inner px-2">
+                                ?
+                            </div>
+                        </div>
+
+                        <!-- Visual Helper (Counting Dots/Icons) -->
+                        <div id="visualHintContainer" class="hidden mt-2 p-2 bg-amber-50 rounded-xl border border-amber-300 text-left">
+                            <div class="text-[11px] text-amber-900 mb-1 font-sans font-bold flex items-center gap-1">
+                                💡 힌트: 아래 개수를 그려서 직접 세어볼 수 있어요!
+                            </div>
+                            <div id="visualIcons" class="flex flex-wrap gap-1 justify-center text-lg p-1 bg-white rounded-lg border border-amber-200"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ARCADE KEYPAD -->
+                <div class="grid grid-cols-3 gap-1.5 pt-1">
+                    <button onclick="appendNum('1')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">1</button>
+                    <button onclick="appendNum('2')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">2</button>
+                    <button onclick="appendNum('3')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">3</button>
+                    <button onclick="appendNum('4')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">4</button>
+                    <button onclick="appendNum('5')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">5</button>
+                    <button onclick="appendNum('6')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">6</button>
+                    <button onclick="appendNum('7')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">7</button>
+                    <button onclick="appendNum('8')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">8</button>
+                    <button onclick="appendNum('9')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">9</button>
+                    <button onclick="clearAnswer()" class="arcade-btn bg-rose-100 hover:bg-rose-200 text-rose-800 text-base font-bold py-2.5 rounded-xl border-2 border-rose-300 transition">지우기</button>
+                    <button onclick="appendNum('0')" class="arcade-btn bg-white hover:bg-indigo-50 text-indigo-950 text-2xl font-bold py-2.5 rounded-xl border-2 border-slate-300 transition shadow-sm">0</button>
+                    <button onclick="checkAnswer()" class="arcade-btn bg-emerald-500 hover:bg-emerald-400 text-white text-lg font-bold py-2.5 rounded-xl border-2 border-emerald-600 transition shadow-md flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-bolt text-amber-300"></i> 공격
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. STAGE CLEAR INTERMISSION SCREEN -->
+            <div id="intermissionScreen" class="w-full hidden text-center space-y-5 animate-float py-2">
+                <div class="text-6xl mb-1">⚔️💥</div>
+                <h2 class="text-3xl font-black text-indigo-700" id="setCompleteTitle">STAGE CLEAR!</h2>
+                <p class="text-slate-600 text-base font-sans font-bold" id="setCompleteDesc">
+                    보스를 멋지게 처치했습니다! 다음 구역으로 이동합니다.
+                </p>
+
+                <!-- Stage Seal / Reward -->
+                <div class="py-4 flex justify-center">
+                    <div class="w-32 h-32 bg-amber-100 rounded-3xl border-4 border-amber-400 flex flex-col items-center justify-center text-amber-900 shadow-xl transform rotate-3">
+                        <span class="text-4xl mb-1" id="intermissionEmoji">🟢</span>
+                        <span class="font-bold text-xs text-amber-900" id="intermissionBadgeName">슬라임 퇴치 완료</span>
+                    </div>
+                </div>
+
+                <button onclick="startNextSet()" class="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-white text-2xl font-bold rounded-2xl arcade-btn border-b-4 border-emerald-700 transition flex items-center justify-center gap-2 shadow-lg">
+                    다음 스테이지 입장! 🚀
+                </button>
+            </div>
+
+            <!-- 4. FINAL VICTORY & DIPLOMA SCREEN -->
+            <div id="resultScreen" class="w-full hidden text-center space-y-4 py-1">
+                <div class="bg-white border-4 border-amber-400 rounded-3xl p-5 relative overflow-hidden shadow-xl">
+                    <div class="text-xs font-bold text-amber-600 tracking-widest uppercase mb-1">수학 용사 아카데미 완주</div>
+                    <h2 class="text-3xl font-black text-slate-800 mb-2">🏆 명예 전당 입성!</h2>
+                    
+                    <!-- Score Box -->
+                    <div class="bg-indigo-50 rounded-2xl p-3 border border-indigo-200 my-2 shadow-inner inline-block w-full">
+                        <div class="text-slate-600 text-xs font-sans font-bold">총 처치한 몬스터 수</div>
+                        <div class="text-4xl font-black text-indigo-700 my-1 pixel-font">
+                            <span id="finalScore">16</span> <span class="text-lg text-slate-400 font-normal">/ 16</span>
+                        </div>
+                        <div class="flex justify-center gap-1.5 text-2xl text-amber-400 mt-1" id="starRating">
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                        </div>
+                    </div>
+
+                    <!-- Encouragement Message from Master -->
+                    <div class="bg-amber-50 p-3.5 rounded-xl border border-amber-300 text-left space-y-1.5">
+                        <div class="font-bold flex items-center gap-2 text-amber-900 text-sm">
+                            <span>🧙‍♂️</span> 대마법사의 칭찬 한마디
+                        </div>
+                        <p id="teacherMessage" class="text-xs font-sans leading-relaxed text-slate-700 font-semibold">
+                            끝까지 포기하지 않고 4개의 스테이지 마왕군을 모두 물리쳤군요! 당신의 뛰어난 연산 능력 덕분에 수학 마을이 평화를 찾았습니다!
+                        </p>
+                    </div>
+                </div>
+
+                <button onclick="resetGame()" class="w-full py-4 bg-indigo-600 hover:bg-indigo-500 text-white text-xl font-bold rounded-2xl arcade-btn border-b-4 border-indigo-800 transition flex items-center justify-center gap-2 shadow-lg">
+                    <i class="fa-solid fa-rotate-right"></i> 다시 도전하기
+                </button>
+            </div>
+
+            <!-- Feedback Toast Notification -->
+            <div id="feedbackToast" class="hidden absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white/95 border-2 border-amber-400 text-slate-900 px-6 py-3.5 rounded-2xl text-xl font-bold shadow-2xl z-50 flex items-center gap-3 backdrop-blur pointer-events-none transition-all">
+                <span id="toastIcon">💥</span>
+                <span id="toastText">공격 성공!</span>
+            </div>
+
+        </main>
+
+        <!-- FOOTER -->
+        <footer class="bg-indigo-50 p-2.5 text-center text-[11px] text-indigo-700 border-t border-indigo-200 font-sans font-semibold">
+            초등 1~2학년 재미있는 연산 자신감 프로젝트 ⚔️
+        </footer>
+    </div>
+
+    <script>
+        // Global Game Configuration & Data Structures
+        const HERO_DATA = {
+            rabbit: { name: "토끼 마법사", emoji: "🐰", skill: "번개 마법" },
+            lion: { name: "사자 검사", emoji: "🦁", skill: "화염 베기" },
+            bear: { name: "곰 전사", emoji: "🐻", skill: "대지 해머" }
+        };
+
+        const STAGE_DATA = [
+            { id: 1, name: "🟢 숲속 초록 슬라임", emoji: "🟢", bg: "bg-emerald-100", title: "1단계: 한 자리 수 연산" },
+            { id: 2, name: "🗿 동굴 바위 골렘", emoji: "🗿", bg: "bg-amber-100", title: "2단계: 두 자리 기초 연산" },
+            { id: 3, name: "🧙‍♀️ 어둠 성채 마녀", emoji: "🧙‍♀️", bg: "bg-purple-100", title: "3단계: 받아올림/받아내림" },
+            { id: 4, name: "🐲 화염 전설 드래곤", emoji: "🐲", bg: "bg-rose-100", title: "4단계: 세 자리 수 & 곱셈구구" }
+        ];
+
+        // State Variables
+        let currentHero = 'rabbit';
+        let currentStageIndex = 0; // 0 to 3
+        let questionIndex = 0;     // 0 to 3 (4 questions per stage)
+        let totalScore = 0;        // max 16
+        let combo = 0;
+        let userAnswer = "";
+        let currentProblem = null;
+        let isAudioInit = false;
+        let bgmEnabled = false;
+        let sfxEnabled = true;
+        let audioCtx = null;
+        let bgmInterval = null;
+
+        // Initialize Web Audio API
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            isAudioInit = true;
+        }
+
+        // Web Audio Synthesizer Sound Effects
+        function playSound(type) {
+            if (!sfxEnabled) return;
+            initAudio();
+            if (!audioCtx) return;
+
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.05);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.05);
+                osc.start(now);
+                osc.stop(now + 0.05);
+            } else if (type === 'correct') {
+                // Happy Triad Chime
+                [523.25, 659.25, 783.99].forEach((freq, idx) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    o.type = 'triangle';
+                    o.frequency.setValueAtTime(freq, now + idx * 0.08);
+                    g.gain.setValueAtTime(0.25, now + idx * 0.08);
+                    g.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.08 + 0.25);
+                    o.start(now + idx * 0.08);
+                    o.stop(now + idx * 0.08 + 0.25);
+                });
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.25);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            } else if (type === 'victory') {
+                // Fanfare melody
+                const notes = [440, 554.37, 659.25, 880];
+                notes.forEach((freq, idx) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    o.type = 'square';
+                    o.frequency.setValueAtTime(freq, now + idx * 0.12);
+                    g.gain.setValueAtTime(0.2, now + idx * 0.12);
+                    g.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.12 + 0.3);
+                    o.start(now + idx * 0.12);
+                    o.stop(now + idx * 0.12 + 0.3);
+                });
+            }
+        }
+
+        function toggleAudio(type) {
+            initAudio();
+            if (type === 'bgm') {
+                bgmEnabled = !bgmEnabled;
+                const bgmIcon = document.getElementById('bgmIcon');
+                const bgmText = document.getElementById('bgmText');
+                if (bgmEnabled) {
+                    bgmIcon.className = "fa-solid fa-music text-amber-300";
+                    bgmText.innerText = "BGM 켬";
+                    startBGM();
+                } else {
+                    bgmIcon.className = "fa-solid fa-volume-xmark text-slate-300";
+                    bgmText.innerText = "BGM 끔";
+                    stopBGM();
+                }
+            } else if (type === 'sfx') {
+                sfxEnabled = !sfxEnabled;
+                const sfxIcon = document.getElementById('sfxIcon');
+                const sfxText = document.getElementById('sfxText');
+                if (sfxEnabled) {
+                    sfxIcon.className = "fa-solid fa-volume-high text-amber-300";
+                    sfxText.innerText = "효과음 On";
+                    playSound('click');
+                } else {
+                    sfxIcon.className = "fa-solid fa-volume-xmark text-slate-300";
+                    sfxText.innerText = "효과음 Off";
+                }
+            }
+        }
+
+        function startBGM() {
+            if (bgmInterval) clearInterval(bgmInterval);
+            let noteIndex = 0;
+            const melody = [261.63, 329.63, 392.00, 329.63, 261.63, 329.63, 392.00, 523.25];
+            bgmInterval = setInterval(() => {
+                if (!bgmEnabled || !audioCtx) return;
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(melody[noteIndex], now);
+                gain.gain.setValueAtTime(0.03, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+                noteIndex = (noteIndex + 1) % melody.length;
+            }, 400);
+        }
+
+        function stopBGM() {
+            if (bgmInterval) {
+                clearInterval(bgmInterval);
+                bgmInterval = null;
+            }
+        }
+
+        // Character Selection
+        function selectHero(heroKey) {
+            playSound('click');
+            currentHero = heroKey;
+            ['rabbit', 'lion', 'bear'].forEach(h => {
+                const card = document.getElementById(`heroCard-${h}`);
+                if (h === heroKey) {
+                    card.classList.remove('border-2', 'border-slate-200', 'opacity-60');
+                    card.classList.add('border-4', 'border-indigo-500', 'opacity-100');
+                } else {
+                    card.classList.remove('border-4', 'border-indigo-500', 'opacity-100');
+                    card.classList.add('border-2', 'border-slate-200', 'opacity-60');
+                }
+            });
+        }
+
+        // Problem Generator based on Grade 1-2 Math Curriculum Stages
+        function generateProblem(stageIndex) {
+            let num1, num2, operator, answer;
+
+            if (stageIndex === 0) {
+                // Stage 1: Single-digit addition & subtraction
+                operator = Math.random() < 0.5 ? '+' : '-';
+                if (operator === '+') {
+                    num1 = Math.floor(Math.random() * 8) + 1; // 1 ~ 8
+                    num2 = Math.floor(Math.random() * 8) + 1; // 1 ~ 8
+                    answer = num1 + num2;
+                } else {
+                    num1 = Math.floor(Math.random() * 8) + 2; // 2 ~ 9
+                    num2 = Math.floor(Math.random() * num1) + 1; // 1 ~ num1
+                    answer = num1 - num2;
+                }
+            } else if (stageIndex === 1) {
+                // Stage 2: Two-digit basic addition & subtraction (no regrouping)
+                operator = Math.random() < 0.5 ? '+' : '-';
+                if (operator === '+') {
+                    const ten = Math.floor(Math.random() * 4) + 1; // 10 ~ 40
+                    const unit1 = Math.floor(Math.random() * 5);   // 0 ~ 4
+                    const unit2 = Math.floor(Math.random() * 5);   // 0 ~ 4
+                    num1 = ten * 10 + unit1;
+                    num2 = unit2;
+                    answer = num1 + num2;
+                } else {
+                    const ten = Math.floor(Math.random() * 4) + 2; // 20 ~ 50
+                    const unit1 = Math.floor(Math.random() * 5) + 4; // 4 ~ 8
+                    const unit2 = Math.floor(Math.random() * unit1);  // 0 ~ unit1-1
+                    num1 = ten * 10 + unit1;
+                    num2 = unit2;
+                    answer = num1 - num2;
+                }
+            } else if (stageIndex === 2) {
+                // Stage 3: Two-digit with regrouping
+                operator = Math.random() < 0.5 ? '+' : '-';
+                if (operator === '+') {
+                    num1 = Math.floor(Math.random() * 30) + 15; // 15 ~ 44
+                    num2 = Math.floor(Math.random() * 20) + 8;  // 8 ~ 27
+                    answer = num1 + num2;
+                } else {
+                    num1 = Math.floor(Math.random() * 40) + 30; // 30 ~ 69
+                    num2 = Math.floor(Math.random() * 15) + 12; // 12 ~ 26
+                    answer = num1 - num2;
+                }
+            } else {
+                // Stage 4: Three-digit basic OR simple multiplication (2, 3, 5 tables)
+                const isMultiplication = Math.random() < 0.5;
+                if (isMultiplication) {
+                    operator = '×';
+                    const tables = [2, 3, 4, 5];
+                    num1 = tables[Math.floor(Math.random() * tables.length)];
+                    num2 = Math.floor(Math.random() * 9) + 1; // 1 ~ 9
+                    answer = num1 * num2;
+                } else {
+                    operator = Math.random() < 0.5 ? '+' : '-';
+                    if (operator === '+') {
+                        num1 = Math.floor(Math.random() * 200) + 100;
+                        num2 = Math.floor(Math.random() * 100) + 50;
+                        answer = num1 + num2;
+                    } else {
+                        num1 = Math.floor(Math.random() * 300) + 200;
+                        num2 = Math.floor(Math.random() * 100) + 50;
+                        answer = num1 - num2;
+                    }
+                }
+            }
+
+            return { num1, num2, operator, answer };
+        }
+
+        // Start Game
+        function startGame() {
+            initAudio();
+            playSound('click');
+            currentStageIndex = 0;
+            questionIndex = 0;
+            totalScore = 0;
+            combo = 0;
+
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('resultScreen').classList.add('hidden');
+            document.getElementById('intermissionScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+
+            // Render Hero Details
+            const heroInfo = HERO_DATA[currentHero];
+            document.getElementById('heroEmoji').innerText = heroInfo.emoji;
+            document.getElementById('heroNameTag').innerText = heroInfo.name;
+
+            loadStage(currentStageIndex);
+        }
+
+        // Load Stage
+        function loadStage(stageIdx) {
+            const stage = STAGE_DATA[stageIdx];
+            questionIndex = 0;
+
+            document.getElementById('stageBadge').innerText = `STAGE ${stage.id}`;
+            document.getElementById('stageTitle').innerText = `${stage.title} - 몬스터 공격!`;
+            document.getElementById('monsterName').innerText = stage.name;
+            document.getElementById('monsterEmoji').innerText = stage.emoji;
+
+            // Show hint button only for stages 1 & 2
+            const hintBtn = document.getElementById('hintBtn');
+            if (stageIdx <= 1) {
+                hintBtn.classList.remove('hidden');
+            } else {
+                hintBtn.classList.add('hidden');
+            }
+            document.getElementById('visualHintContainer').classList.add('hidden');
+
+            renderQuestion();
+        }
+
+        // Render Current Question
+        function renderQuestion() {
+            userAnswer = "";
+            updateAnswerDisplay();
+
+            currentProblem = generateProblem(currentStageIndex);
+
+            document.getElementById('num1').innerText = currentProblem.num1;
+            document.getElementById('operator').innerText = currentProblem.operator;
+            document.getElementById('num2').innerText = currentProblem.num2;
+            document.getElementById('questionNumText').innerText = questionIndex + 1;
+            document.getElementById('comboCount').innerText = `${combo}🔥`;
+
+            // Monster HP Bar Calculation (4 questions = 25% each)
+            const remainingHpPercent = Math.max(0, 100 - (questionIndex * 25));
+            document.getElementById('monsterHpBar').style.width = `${remainingHpPercent}%`;
+            document.getElementById('monsterHpText').innerText = `HP ${remainingHpPercent}%`;
+
+            // Render visual counting icons for hints
+            renderVisualHint();
+        }
+
+        function renderVisualHint() {
+            const container = document.getElementById('visualIcons');
+            container.innerHTML = "";
+            
+            if (currentStageIndex > 1) return; // Only for early stages
+
+            const n1 = currentProblem.num1;
+            const n2 = currentProblem.num2;
+            const op = currentProblem.operator;
+
+            let html = `<div class="flex items-center gap-1 flex-wrap justify-center">`;
+            for (let i = 0; i < n1; i++) {
+                html += `<span class="inline-block bg-indigo-100 text-indigo-700 rounded p-1 text-sm font-bold">🔴</span>`;
+            }
+            html += `<span class="font-black text-amber-600 px-1">${op}</span>`;
+            for (let i = 0; i < n2; i++) {
+                html += `<span class="inline-block bg-amber-100 text-amber-700 rounded p-1 text-sm font-bold">🟡</span>`;
+            }
+            html += `</div>`;
+            container.innerHTML = html;
+        }
+
+        function toggleHint() {
+            playSound('click');
+            const hintBox = document.getElementById('visualHintContainer');
+            hintBox.classList.toggle('hidden');
+        }
+
+        // Keypad input handlers
+        function appendNum(numStr) {
+            playSound('click');
+            if (userAnswer.length >= 3) return; // limit length
+            userAnswer += numStr;
+            updateAnswerDisplay();
+        }
+
+        function clearAnswer() {
+            playSound('click');
+            userAnswer = "";
+            updateAnswerDisplay();
+        }
+
+        function updateAnswerDisplay() {
+            const display = document.getElementById('answerDisplay');
+            if (userAnswer === "") {
+                display.innerText = "?";
+                display.classList.add('text-slate-400');
+                display.classList.remove('text-indigo-900');
+            } else {
+                display.innerText = userAnswer;
+                display.classList.remove('text-slate-400');
+                display.classList.add('text-indigo-900');
+            }
+        }
+
+        // Check Answer & Battle Logic
+        function checkAnswer() {
+            if (userAnswer === "") {
+                showToast("숫자를 입력하세요!", "⚠️", false);
+                return;
+            }
+
+            const parsedVal = parseInt(userAnswer, 10);
+            const isCorrect = (parsedVal === currentProblem.answer);
+
+            if (isCorrect) {
+                playSound('correct');
+                totalScore++;
+                combo++;
+
+                // Trigger Attack Animation on Hero & Hurt on Monster
+                const heroSprite = document.getElementById('heroSprite');
+                const monsterSprite = document.getElementById('monsterSprite');
+                
+                heroSprite.classList.add('animate-attack');
+                setTimeout(() => heroSprite.classList.remove('animate-attack'), 400);
+
+                setTimeout(() => {
+                    monsterSprite.classList.add('animate-hurt');
+                    showDamagePopup(`💥 -25 HP!`);
+                    setTimeout(() => monsterSprite.classList.remove('animate-hurt'), 500);
+                }, 200);
+
+                showToast("공격 성공! 정답입니다!", "⚡", true);
+
+                questionIndex++;
+
+                // Update HP Bar immediately for visual satisfaction
+                const remainingHpPercent = Math.max(0, 100 - (questionIndex * 25));
+                document.getElementById('monsterHpBar').style.width = `${remainingHpPercent}%`;
+                document.getElementById('monsterHpText').innerText = `HP ${remainingHpPercent}%`;
+
+                setTimeout(() => {
+                    if (questionIndex >= 4) {
+                        completeStage();
+                    } else {
+                        renderQuestion();
+                    }
+                }, 1000);
+
+            } else {
+                playSound('wrong');
+                combo = 0;
+                document.getElementById('comboCount').innerText = `0🔥`;
+                showToast("아쉬워요! 다시 계산해봐요!", "🛡️", false);
+                userAnswer = "";
+                updateAnswerDisplay();
+            }
+        }
+
+        function showDamagePopup(text) {
+            const container = document.getElementById('damageContainer');
+            const popup = document.createElement('div');
+            popup.className = 'damage-popup text-3xl font-black text-rose-600 pixel-font drop-shadow-md';
+            popup.innerText = text;
+            container.appendChild(popup);
+
+            setTimeout(() => {
+                if (popup && popup.parentNode) {
+                    popup.parentNode.removeChild(popup);
+                }
+            }, 800);
+        }
+
+        function showToast(text, icon, isSuccess) {
+            const toast = document.getElementById('feedbackToast');
+            const toastIcon = document.getElementById('toastIcon');
+            const toastText = document.getElementById('toastText');
+
+            toastIcon.innerText = icon;
+            toastText.innerText = text;
+
+            if (isSuccess) {
+                toast.className = "absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-emerald-50 border-2 border-emerald-400 text-emerald-950 px-6 py-3.5 rounded-2xl text-xl font-bold shadow-2xl z-50 flex items-center gap-3 backdrop-blur pointer-events-none";
+            } else {
+                toast.className = "absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-rose-50 border-2 border-rose-400 text-rose-950 px-6 py-3.5 rounded-2xl text-xl font-bold shadow-2xl z-50 flex items-center gap-3 backdrop-blur pointer-events-none";
+            }
+
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 900);
+        }
+
+        // Complete current stage set
+        function completeStage() {
+            playSound('victory');
+            const currentStageObj = STAGE_DATA[currentStageIndex];
+
+            document.getElementById('gameScreen').classList.add('hidden');
+            
+            if (currentStageIndex < 3) {
+                // Show Intermission screen before next set
+                document.getElementById('intermissionEmoji').innerText = currentStageObj.emoji;
+                document.getElementById('intermissionBadgeName').innerText = `${currentStageObj.name} 퇴치!`;
+                document.getElementById('setCompleteTitle').innerText = `STAGE ${currentStageObj.id} 클리어!`;
+                document.getElementById('setCompleteDesc').innerText = `멋집니다! 보스를 물리쳤습니다. 다음 구역으로 이동할 준비를 하세요!`;
+                document.getElementById('intermissionScreen').classList.remove('hidden');
+            } else {
+                // All 4 stages completed -> Victory Screen
+                finishGame();
+            }
+        }
+
+        function startNextSet() {
+            playSound('click');
+            currentStageIndex++;
+            document.getElementById('intermissionScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            loadStage(currentStageIndex);
+        }
+
+        // Game Victory & Teacher Diploma Message
+        function finishGame() {
+            playSound('victory');
+            fireConfetti();
+
+            document.getElementById('intermissionScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.add('hidden');
+            document.getElementById('resultScreen').classList.remove('hidden');
+
+            document.getElementById('finalScore').innerText = totalScore;
+
+            // Star Rating based on score
+            const starContainer = document.getElementById('starRating');
+            let starsHtml = "";
+            if (totalScore >= 14) {
+                starsHtml = `<i class="fa-solid fa-star text-amber-400"></i><i class="fa-solid fa-star text-amber-400"></i><i class="fa-solid fa-star text-amber-400"></i>`;
+            } else if (totalScore >= 10) {
+                starsHtml = `<i class="fa-solid fa-star text-amber-400"></i><i class="fa-solid fa-star text-amber-400"></i><i class="fa-regular fa-star text-amber-300"></i>`;
+            } else {
+                starsHtml = `<i class="fa-solid fa-star text-amber-400"></i><i class="fa-regular fa-star text-amber-300"></i><i class="fa-regular fa-star text-amber-300"></i>`;
+            }
+            starContainer.innerHTML = starsHtml;
+
+            // Teacher encouragement message
+            const msgElement = document.getElementById('teacherMessage');
+            if (totalScore >= 14) {
+                msgElement.innerText = "🏆 완벽해요! 끝까지 포기하지 않고 마왕군 4단계를 모두 물리쳤군요! 최고의 수학 용사입니다!";
+            } else if (totalScore >= 10) {
+                msgElement.innerText = "🌟 정말 잘했어요! 차근차근 문제를 풀며 보스를 잘 물리쳤습니다. 다음엔 만점에 도전해봐요!";
+            } else {
+                msgElement.innerText = "👏 끝까지 멈추지 않고 용기 있게 마왕군에 도전한 당신이 진정한 챔피언입니다! 참 잘했어요!";
+            }
+        }
+
+        function resetGame() {
+            playSound('click');
+            document.getElementById('resultScreen').classList.add('hidden');
+            document.getElementById('startScreen').classList.remove('hidden');
+        }
+
+        function fireConfetti() {
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 80,
+                    spread: 70,
+                    origin: { y: 0.6 }
+                });
+            }
+        }
+
+        // Keyboard accessibility for PC testing
+        document.addEventListener('keydown', (e) => {
+            if (document.getElementById('gameScreen').classList.contains('hidden')) return;
+            if (e.key >= '0' && e.key <= '9') {
+                appendNum(e.key);
+            } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                clearAnswer();
+            } else if (e.key === 'Enter') {
+                checkAnswer();
+            }
+        });
+    </script>
+</body>
+</html>
